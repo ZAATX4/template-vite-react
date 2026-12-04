@@ -25,20 +25,12 @@ app.use(express.json()); // Permite ler JSON no corpo da requisição
 app.post('/api/chat', async (req, res) => {
   const { messages } = req.body;
 
-  if (!Array.isArray(message) || messages.lenght === 0) {
+  if (!Array.isArray(messages) || messages.lenght === 0) {
     return res.status(400).json({ error: 'Histórico de mensagem vazio.' });
   }
 
   try {
-  console.log('[DEBUG] Chave enviada:', JSON.stringify(process.env.DEEPSEEK_API_KEY));
-  console.log('[DEBUG] Body:', JSON.stringify({
-    model: MODEL,
-    messages: [
-      { role: 'user', content: message }
-    ],
-    max_tokens: 10
-  }));
-
+    console.log(`[${new Date().toISOString()}] 2. Chamando DeepSeek...`);
   const response = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
     headers: {
@@ -49,11 +41,12 @@ app.post('/api/chat', async (req, res) => {
       model: MODEL,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: message }
+        ... messages
       ],
       stream: false
     })
   });
+  console.log(`[${ new Date().toISOString()}] 3. DeepSeek respondeu status ${response.status}`);
 
   if (!response.ok) {
     const err = await response.text();
@@ -61,9 +54,12 @@ app.post('/api/chat', async (req, res) => {
   }
 
   const data = await response.json();
+  console.log(`[${new Date().toISOString()}] 4. JSON parseando`);
   const reply = data.choices?.[0]?.message?.content;
   res.json({ reply });
+  console.log(`[${new Date().toISOString()}] 5. Resposta enviada`);
 } catch (error) {
+  console.error(`[${new Date().toISOString()}] ERRO:`, error);
   res.status(500).json({ error: 'Falha ao contatar a API do DeepSeek.' });
 }
 });

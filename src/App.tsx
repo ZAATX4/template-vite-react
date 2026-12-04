@@ -1,34 +1,53 @@
 import { useState } from 'react'
 import './App.css'
+import { useEffect, useRef } from 'react'
+
+type Message = { role: 'user' | 'assistant'; content: string}
 
 function App() {
-  const [message, setMessage] = useState('')
-  const [reply, setReply] = useState('')
+  const bottomRef = useRef<HTMLDivElement>(null)
+  const [messages, setMessages] = useState<Message[]>([])
+  const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  useEffect(() => {
+  bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+}, [messages, loading])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!message.trim() || loading) return
+    if (!input.trim() || loading) return
 
+    const userMsg: Message = { role: 'user', content: input.trim() }
+    const nextMessages = [...messages, userMsg]
+
+    setMessages(nextMessages)
+    setInput('')
     setLoading(true)
     setError('')
-    setReply('')
+
+    
 
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify({ messages: nextMessages }),
       })
 
-      const data = await res.json()
+      const text = await res.text()
+      if (!text) throw new Error(`Servidor respondeu ${res.status} com corpo vazio`)
+
+        const data = JSON.parse(text)
+        if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`)
+
+          setMessages([...nextMessages, { role: 'assistant', content: data.reply }])
 
       if (!res.ok) {
         throw new Error(data.error || 'Erro desconhecido')
       }
 
-      setReply(data.reply)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha na requisição.')
     } finally {
@@ -37,42 +56,35 @@ function App() {
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: '2rem auto', padding: '1rem' }}>
+    <div className="chat">
       <h1>Chat com DeepSeek</h1>
+      <div ref={bottomRef} />
+      <div className="messages">
+        {messages.length === 0 && (
+          <p className="empty">Envie uma mensagem para começar.</p>
+        )}
+        {messages.map((m, i) => (
+          <div key={i} className={`bubble ${m.role}`}>
+            {m.content}
+          </div>
+        ))}
+        {loading && <div className="bubble assistant typing">...</div>}
+      </div>
+
+      {error && <p className="error">{error}</p>}
 
       <form onSubmit={handleSubmit}>
         <textarea
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="Digite sua mensagem..."
-          rows={4}
-          style={{ width: '100%', padding: '0.5rem', fontSize: '1rem' }}
-          disabled={loading}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="Digite sua mensagem..."
+        rows={3}
+        disabled={loading}
         />
-        <button
-          type="submit"
-          disabled={loading || !message.trim()}
-          style={{ marginTop: '0.5rem', padding: '0.5rem 1rem' }}
-        >
+        <button type="submit" disabled={loading || !input.trim()}>
           {loading ? 'Enviando...' : 'Enviar'}
         </button>
       </form>
-
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-
-      {reply && (
-        <div
-          style={{
-            marginTop: '1rem',
-            padding: '1rem',
-            background: '#f0f0f0',
-            borderRadius: 8,
-          }}
-        >
-          <strong>Resposta:</strong>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{reply}</p>
-        </div>
-      )}
     </div>
   )
 }
